@@ -12,30 +12,22 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,30 +36,24 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.lionblaze55.slipstick.BuildConfig
-import io.github.lionblaze55.slipstick.R
 import io.github.lionblaze55.slipstick.Settings
-import io.github.lionblaze55.slipstick.Theme
 import io.github.lionblaze55.slipstick.engine.Display
 import io.github.lionblaze55.slipstick.engine.Key
 import io.github.lionblaze55.slipstick.engine.Layer
-import io.github.lionblaze55.slipstick.update.AppUpdater
-import io.github.lionblaze55.slipstick.update.UpdateSession
-import kotlinx.coroutines.launch
 
-internal val Plex = FontFamily(Font(R.font.plex_sans), Font(R.font.plex_sans_medium, FontWeight.Medium), Font(R.font.plex_sans_semibold, FontWeight.SemiBold))
-
+/**
+ * The whole app: display, keypad, settings and update popup, and where they go on the screen.
+ *
+ * It holds nothing but whether the settings or the copy menu are open. What is on the display comes in as
+ * [display], and everything the user does goes out through [onKey], [actions], [onCopy] and [onPaste].
+ */
 @Composable
 fun CalculatorScreen(
     display: Display, busy: Boolean, palette: Palette, faces: Faces, settings: Settings,
@@ -78,18 +64,12 @@ fun CalculatorScreen(
     val layer = if (display.status.shift) Layer.SHIFT else if (display.status.alpha) Layer.ALPHA else Layer.PLAIN
     val touch = ScreenActions(actions.choose, actions.selectCell, actions.placeCursor, longPress = { showMenu = true })
 
-    val colors = if (palette.dark) {
-        darkColorScheme(primary = palette.shift, onPrimary = palette.bodyEdge, surface = palette.function, onSurface = palette.onFunction, surfaceContainerLow = palette.round, surfaceContainer = palette.function,
-            secondaryContainer = palette.clear, onSecondaryContainer = palette.onClear, surfaceContainerHighest = palette.function, outline = palette.plain)
-    } else {
-        lightColorScheme(primary = palette.clear, surface = Color(0xFFF3F2EF), surfaceContainerLow = Color(0xFFF3F2EF), surfaceContainer = Color(0xFFF3F2EF),
-            secondaryContainer = palette.clear, onSecondaryContainer = palette.onClear, surfaceContainerHighest = palette.body, outline = Color(0xFF77756F))
-    }
-    MaterialTheme(colorScheme = colors) {
+    MaterialTheme(colorScheme = materialColors(palette)) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(palette.body, palette.bodyEdge)))) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 val roomW = maxWidth
                 val roomH = maxHeight
+                // The header with the display, used by both arrangements below.
                 val screen: @Composable (Modifier) -> Unit = { m ->
                     Column(m) {
                         Header(palette) { showSettings = true }
@@ -106,11 +86,17 @@ fun CalculatorScreen(
                 if (roomW > roomH * 1.1f) {
                     // Wide windows: display on the left, keys on the right.
                     val keys = minOf(roomW * 0.5f, roomH * 0.86f)
-                    Row(Modifier.fillMaxSize().padding(16.dp), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxSize().padding(16.dp),
+                        Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+                        Alignment.CenterVertically,
+                    ) {
                         screen(Modifier.weight(1f, fill = false).width(560.dp).height(minOf(roomH, 420.dp)))
                         KeypadView(palette, faces, layer, onKey, Modifier.width(keys).fillMaxHeight())
                     }
                 } else {
+                    // Phones: display above, keys below. The keypad takes 69% of the height, unless that would
+                    // stretch the keys too far from the shape they have on the calculator.
                     val width = minOf(roomW - 24.dp, roomH * 0.62f)
                     val keys: Dp = (roomH * 0.69f).coerceIn(minOf(width * 1.15f, roomH * 0.69f), width * 1.56f)
                     Column(Modifier.width(width).fillMaxHeight().align(Alignment.TopCenter)) {
@@ -125,12 +111,35 @@ fun CalculatorScreen(
     }
 }
 
+/** Colours for the settings, the copy menu and the update popup, which are ordinary Android parts. */
+private fun materialColors(p: Palette): ColorScheme {
+    if (p.dark) return darkColorScheme(
+        primary = p.shift, onPrimary = p.bodyEdge,
+        surface = p.function, onSurface = p.onFunction,
+        surfaceContainerLow = p.round, surfaceContainer = p.function, surfaceContainerHighest = p.function,
+        secondaryContainer = p.clear, onSecondaryContainer = p.onClear,
+        outline = p.plain,
+    )
+    val paper = Color(0xFFF3F2EF)
+    return lightColorScheme(
+        primary = p.clear,
+        surface = paper, surfaceContainerLow = paper, surfaceContainer = paper, surfaceContainerHighest = p.body,
+        secondaryContainer = p.clear, onSecondaryContainer = p.onClear,
+        outline = Color(0xFF77756F),
+    )
+}
+
+/** The name and the settings button above the display. */
 @Composable
 private fun Header(palette: Palette, onSettings: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Slipstick", color = palette.plain.copy(alpha = 0.75f), fontFamily = Plex, fontWeight = FontWeight.Medium, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(start = 4.dp))
+        Text(
+            "Slipstick", Modifier.weight(1f).padding(start = 4.dp), palette.plain.copy(alpha = 0.75f), 14.sp,
+            fontFamily = Plex, fontWeight = FontWeight.Medium,
+        )
         Canvas(
-            Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onSettings).semantics { contentDescription = "Settings" },
+            Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onSettings)
+                .semantics { contentDescription = "Settings" },
         ) {
             // Two sliders.
             val u = size.width / 36
@@ -140,81 +149,5 @@ private fun Header(palette: Palette, onSettings: () -> Unit) {
                 drawCircle(c, 3f * u, Offset(knob * u, y * u))
             }
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SettingsSheet(settings: Settings, onClose: () -> Unit) {
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { SettingsContent(settings) }
-}
-
-@Composable
-fun SettingsContent(settings: Settings) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 24.dp)) {
-        Heading("Theme")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (t in Theme.entries) FilterChip(settings.theme == t, { settings.chooseTheme(t) }, { Text(t.label, fontFamily = Plex) })
-        }
-        Heading("Keys")
-        Toggle("Vibrate", settings.vibrate, settings::useVibration)
-        Toggle("Click sound", settings.sound, settings::useSound)
-        Toggle("Keep screen on", settings.keepAwake, settings::useKeepAwake)
-        Heading("Updates")
-        Toggle("Check when the app opens", settings.checkUpdates, settings::useCheckUpdates)
-        UpdateRow()
-        Heading("Tips")
-        for (tip in TIPS) Text(tip, fontFamily = Plex, fontSize = 14.sp, letterSpacing = 0.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f), modifier = Modifier.padding(bottom = 8.dp))
-        Heading("About")
-        Link("Website and wiki", "https://lionblaze55.github.io/slipstick/")
-        Link("Source code", "https://github.com/${AppUpdater.REPO}")
-        Link("Support on Ko-fi", "https://ko-fi.com/lionblaze55")
-        Text(
-            "Slipstick ${BuildConfig.VERSION_NAME}, free software under the GPL-3.0. Not made by or connected with Casio.",
-            fontFamily = Plex, fontSize = 12.sp, letterSpacing = 0.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), modifier = Modifier.padding(top = 12.dp),
-        )
-    }
-}
-
-private val TIPS = listOf(
-    "Tap the expression to move the cursor. Hold the display to copy an answer or paste a number.",
-    "Hold DEL or a direction to repeat it.",
-    "Angle units, decimal places and line format are under SHIFT MODE, as on the calculator.",
-    "6÷2(1+2) is 9 here: a hidden × ranks the same as ÷, as on the fx-115ES. Newer models answer 1.",
-)
-
-@Composable
-private fun UpdateRow() {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var note by remember { mutableStateOf("You have version ${BuildConfig.VERSION_NAME}") }
-    Column(
-        Modifier.fillMaxWidth().clickable(role = Role.Button) {
-            note = "Checking…"
-            scope.launch { note = UpdateSession.checkNow(ctx) ?: "A new version is ready" }
-        }.padding(vertical = 10.dp),
-    ) {
-        Text("Check for updates now", fontFamily = Plex, fontSize = 16.sp, letterSpacing = 0.sp)
-        Text(note, fontFamily = Plex, fontSize = 13.sp, letterSpacing = 0.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
-    }
-}
-
-@Composable
-private fun Link(label: String, url: String) {
-    val open = LocalUriHandler.current
-    // A phone without a browser would otherwise crash here.
-    Box(Modifier.fillMaxWidth().clickable(role = Role.Button) { runCatching { open.openUri(url) } }.padding(vertical = 10.dp)) {
-        Text(label, fontFamily = Plex, fontSize = 16.sp, letterSpacing = 0.sp)
-    }
-}
-
-@Composable
-private fun Heading(s: String) = Text(s, fontFamily = Plex, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, letterSpacing = 0.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
-
-@Composable
-private fun Toggle(label: String, on: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Switch) { change(!on) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontFamily = Plex, fontSize = 16.sp, letterSpacing = 0.sp, modifier = Modifier.weight(1f))
-        Switch(on, change)
     }
 }

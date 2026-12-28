@@ -7,6 +7,7 @@ Thanks for wanting to help.
   that one shows.
 - **Found another bug or have an idea?** Same place. Say which phone and Android version you have.
 - **Want to change the code?** [Start here](docs/Start-here.md) takes you from nothing to your first
-  change. [Recipes](docs/Recipes.md) has steps for common jobs.
+  change. [Changing things](docs/Recipes.md) and [adding things](docs/Extending.md) have steps for
+  common jobs.
 
 Contributions are published under the same license as Slipstick, the [GPL-3.0](LICENSE).

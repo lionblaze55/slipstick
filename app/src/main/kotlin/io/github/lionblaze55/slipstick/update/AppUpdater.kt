@@ -1,5 +1,5 @@
 /*
- * The built-in updater, the same one Aquilo and Vigil use. Slipstick checks GitHub for a newer
+ * The built-in updater. Slipstick checks GitHub for a newer
  * release, downloads its APK and hands it to Android's installer. Releases are signed with the
  * same key, so they install over the top and keep memories, history and settings.
  *
@@ -77,7 +77,10 @@ object AppUpdater {
         val assets = json.optJSONArray("assets")
         val apk = (0 until (assets?.length() ?: 0)).map { assets!!.getJSONObject(it) }.firstOrNull { it.optString("name").endsWith(".apk") }
         if (apk == null || !isNewer(version, BuildConfig.VERSION_NAME)) return@withContext null
-        Release(version, cleanNotes(json.optString("body")), apk.getString("browser_download_url"), json.optString("html_url"), apk.optLong("size"))
+        Release(
+            version, notes = cleanNotes(json.optString("body")),
+            apkUrl = apk.getString("browser_download_url"), pageUrl = json.optString("html_url"), size = apk.optLong("size"),
+        )
     }
 
     private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {

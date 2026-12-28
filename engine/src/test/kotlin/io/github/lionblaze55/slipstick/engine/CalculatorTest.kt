@@ -4,7 +4,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Whole-calculator tests, written as key presses and the answer that should appear. */
+/**
+ * Whole-calculator tests, written as key presses and the answer that should appear. [Bench] explains how
+ * keys and answers are written. When you fix a bug, add its keys to the test it fits in.
+ */
 class CalculatorTest {
     private fun check(keys: String, expected: String) = assertEquals(expected, press(keys), "keys: $keys")
 
@@ -275,6 +278,52 @@ class CalculatorTest {
         assertEquals("5", b.keys("RCL m+").answer)
     }
 
+    /**
+     * What version 1.0.0 saved for a bit of everything. People update, so this has to open forever.
+     * If it fails, change Saving.kt and not this test. When you save something new, add another test with a
+     * save from that version. Calculator.save() shows what it looks like.
+     */
+    @Test fun opensWhatAnOlderVersionSaved() {
+        val b = Bench(Calculator().also {
+            it.restore(
+                mapOf(
+                    "setup" to "true,DEG,NORM,1,false,false,true,false,7",
+                    "mode" to "CMPLX",
+                    "stat" to "LINEAR",
+                    "ans" to "1.0;0;1:1/1&2.0;0;1:2/1",
+                    "vars" to "A=2.82842712474619;0;2:2/1|M=5.0;0;1:5/1|B=1.0;0;1:1/1&2.0;0;1:2/1",
+                    "mats" to "MATA=2x2=1.0;0;1:1/1 2.0;0;1:2/1 3.0;0;1:3/1 4.0;0;1:4/1",
+                    "vcts" to "VCTA=5.0;0;1:5/1 6.0;0;1:6/1",
+                    "data" to "1.0;0;1:1/1 0.0;0; 1.0;0;1:1/1|2.0;0;1:2/1 0.0;0; 1.0;0;1:1/1",
+                    "function" to "X SQ ADD D1 ",
+                    "history" to "{ SQRT [ D8 ] } \t2.82842712474619;0;2:2/1\tSTANDARD\nD1 ADD D2 I \t1.0;0;1:1/1&2.0;0;1:2/1\tSTANDARD",
+                    "line" to "D7 ADD { FRAC [ D1 ] [ D2 ] } ",
+                ),
+            )
+        })
+        assertEquals(Mode.CMPLX, b.calc.mode)
+        assertTrue(b.calc.setup.frequency)
+        assertEquals("7+[1/2]", b.input)
+        assertEquals("[15/2]", b.keys("=").answer)
+        assertEquals("1 | +2i", b.keys("up").answer)
+        assertEquals("2√(2)", b.keys("up").answer)
+        assertEquals("2√(2)", b.keys("RCL neg").answer)
+        assertEquals("1 | +2i", b.keys("RCL dms").answer)
+        assertEquals("5", b.keys("RCL m+").answer)
+        assertEquals("1 2 ; 3 4", b.keys("mode 6 AC S 4 3 =").answer)
+        assertEquals("5 6", b.keys("mode 8 AC S 5 3 =").answer)
+        assertEquals("X²+1", (b.keys("mode 7").screen as Content.Entry).let { Bench.text(it.line.row) })
+        assertEquals("1 0 1 ; 2 0 1 ; _ _ _", b.keys("mode 3 2").answer)
+    }
+
+    /** The wiki lists every constant and conversion. This fails when a page and Tables.kt don't agree. */
+    @Test fun wikiListsTheSameTables() {
+        val page = java.io.File("../docs/Constants-and-conversions.md").readLines()
+        fun rows(columns: Int) = page.filter { it.startsWith("| ") }.map { it.trim('|', ' ').split(" | ") }.filter { it.size == columns }.drop(1)
+        assertEquals(CONSTANTS.mapIndexed { i, c -> listOf("%02d".format(i + 1), c.symbol, c.name, c.value.toString().replace("E", "×10^")) }, rows(4))
+        assertEquals(CONVERSIONS.mapIndexed { i, c -> listOf("%02d".format(i + 1), c.from, c.to) }, rows(3))
+    }
+
     /** Answers worked out separately with mpmath at 40 digits; see tools/golden.py. */
     @Test fun matchesIndependentAnswers() {
         val bad = javaClass.getResourceAsStream("/golden.tsv")!!.bufferedReader().readLines().mapNotNull { l ->
@@ -296,7 +345,7 @@ class CalculatorTest {
     @Test fun touchExtras() {
         val b = Bench().keys("frac 12 down 3 right + 5")
         val line = (b.screen as Content.Entry).line
-        b.calc.placeCursor(Line.pathTo((line.row.items[0] as Tpl).slots[0]), 0)
+        b.calc.placeCursor(Line.pathTo((line.row.items[0] as Template).slots[0]), 0)
         assertEquals("[912/3]+5", b.keys("9").input)
         assertEquals("309", b.keys("=").answer)
         assertEquals("7/2", Bench().keys("7 / 2 =").calc.answerText(decimal = false))

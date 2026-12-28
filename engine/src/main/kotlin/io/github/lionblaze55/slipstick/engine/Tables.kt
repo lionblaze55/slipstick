@@ -1,5 +1,10 @@
 package io.github.lionblaze55.slipstick.engine
 
+/*
+ * The CONST and CONV lists. Their order is the number people type, so only add at the end.
+ * The wiki page "Constants and conversions" lists the same, and a test checks that they agree.
+ */
+
 /** One entry of the CONST list. The first character of [symbol] is the letter, the rest is its subscript. */
 class Constant(val symbol: String, val name: String, val value: Double)
 

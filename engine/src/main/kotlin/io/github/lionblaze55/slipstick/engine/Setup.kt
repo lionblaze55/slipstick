@@ -6,23 +6,31 @@ enum class Mode(val label: String) {
     EQN("EQN"), MATRIX("MATRIX"), TABLE("TABLE"), VECTOR("VECTOR"),
 }
 
+/** Number bases of BASE-N mode. */
 enum class Base(val label: String, val radix: Int) {
     DEC("Dec", 10), HEX("Hex", 16), BIN("Bin", 2), OCT("Oct", 8);
 
     companion object {
-        fun ofPrefix(t: Tok): Base? = when (t) {
-            Tok.BD -> DEC
-            Tok.BH -> HEX
-            Tok.BB -> BIN
-            Tok.BO -> OCT
+        /** The base that a d, h, b or o in front of a number stands for. */
+        fun ofPrefix(t: Token): Base? = when (t) {
+            Token.BD -> DEC
+            Token.BH -> HEX
+            Token.BB -> BIN
+            Token.BO -> OCT
             else -> null
         }
     }
 }
 
+/** Fixed decimal places, scientific notation, or as many digits as needed. */
 enum class NumberStyle { FIX, SCI, NORM }
 
-/** Everything the SETUP menu controls. */
+/**
+ * Everything the SETUP menu controls. It never changes: a menu entry makes a copy with one thing different.
+ *
+ * A new setting needs four things: a line here with a default, an entry in setupMenu() in Menus.kt, a place
+ * in saveState() and restoreState() in Saving.kt, and something that uses it.
+ */
 data class Setup(
     /** Textbook format (MthIO) when true, line format (LineIO) when false. */
     val textbook: Boolean = true,
@@ -34,7 +42,9 @@ data class Setup(
     val mixedFractions: Boolean = false,
     /** Show complex results as r∠θ instead of a+bi. */
     val polar: Boolean = false,
+    /** Show the FREQ column in STAT. */
     val frequency: Boolean = false,
+    /** Write 1,5 instead of 1.5. */
     val decimalComma: Boolean = false,
     /** How dark the display ink is, 0 to 10. */
     val contrast: Int = 7,

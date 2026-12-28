@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Builds the Slipstick website (the same builder Aquilo and Vigil use) into _site/.
+Builds the Slipstick website into _site/.
 
     pip install markdown
-    python site/build.py            # writes _site/
-    python -m http.server -d _site  # preview at http://localhost:8000
+    python3 site/build.py            # writes _site/
+    python3 -m http.server -d _site  # preview at http://localhost:8000
 
 Pages:
   index.html        landing page (site/pages/index.html)
@@ -12,6 +12,8 @@ Pages:
   changelog.html    CHANGELOG.md
   privacy.html      site/pages/privacy.md
   wiki/*.html       every file in docs/ (Home.md becomes wiki/index.html)
+
+To add a wiki page, write it in docs/ and add a line to WIKI below.
 
 Release data comes from the GitHub API at build time. Set GITHUB_TOKEN to avoid the
 anonymous rate limit (the workflow does this). If the API can't be reached, the pages still
@@ -35,17 +37,33 @@ OUT = ROOT / "_site"
 REPO = os.environ.get("GITHUB_REPOSITORY", "lionblaze55/slipstick")
 REPO_URL = f"https://github.com/{REPO}"
 
-# Wiki pages in sidebar order: file name (in docs/) and the title shown in the sidebar.
+# The wiki menu: a heading, then its pages as file name (in docs/) and the title in the menu.
 WIKI = [
-    ("Home", "Overview"),
-    ("Using-Slipstick", "Using Slipstick"),
-    ("Modes", "Modes"),
-    ("Compared-to-the-fx-115ES", "Compared to the fx-115ES"),
-    ("Start-here", "Start here"),
-    ("Recipes", "Recipes"),
-    ("Architecture", "How it works"),
-    ("Releasing", "Releasing"),
+    ("", [
+        ("Home", "Overview"),
+    ]),
+    ("User guide", [
+        ("Installing", "Installing and updating"),
+        ("Using-Slipstick", "Using Slipstick"),
+        ("Keys", "Every key"),
+        ("CALC-and-SOLVE", "CALC, SOLVE and integrals"),
+        ("Modes", "Modes"),
+        ("Constants-and-conversions", "Constants and conversions"),
+        ("Errors", "Errors and problems"),
+        ("Compared-to-the-fx-115ES", "Compared to the fx-115ES"),
+    ]),
+    ("Developer guide", [
+        ("Start-here", "Start here"),
+        ("Files", "Every file"),
+        ("Architecture", "How it works"),
+        ("Recipes", "Changing things"),
+        ("Extending", "Adding things"),
+        ("Testing", "Testing and debugging"),
+        ("Maintenance", "Keeping it running"),
+        ("Releasing", "Releasing"),
+    ]),
 ]
+PAGES = [page for _, pages in WIKI for page in pages]
 
 
 # ---------------------------------------------------------------------------------------------
@@ -94,6 +112,7 @@ def nice_date(d):
 # ---------------------------------------------------------------------------------------------
 # Markdown
 
+# Note: a code block inside a numbered list has to be indented by 8 spaces. ``` only works outside lists.
 MD_EXT = ["tables", "fenced_code", "toc", "sane_lists", "attr_list"]
 
 
@@ -103,7 +122,7 @@ def md(text):
 
 def fix_links(page_html, in_wiki):
     """Points .md links at the generated pages, and source paths at the GitHub repo."""
-    names = {name for name, _ in WIKI}
+    names = {name for name, _ in PAGES}
 
     def repl(m):
         href = m.group(1)
@@ -131,10 +150,6 @@ def fix_links(page_html, in_wiki):
 def first_heading(text, fallback):
     m = re.search(r"^#\s+(.+)$", text, re.M)
     return m.group(1).strip() if m else fallback
-
-
-def strip_first_heading(text):
-    return re.sub(r"^#\s+.+\n", "", text, count=1)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -234,33 +249,42 @@ def build_privacy():
     page("privacy.html", "Privacy · Slipstick", body)
 
 
+def wiki_menu(current):
+    """The menu beside every wiki page. On small screens it folds away."""
+    parts = []
+    for heading, pages in WIKI:
+        if heading:
+            parts.append(f'<p class="group">{html.escape(heading)}</p>')
+        for name, label in pages:
+            href = "index.html" if name == "Home" else f"{name}.html"
+            here = ' aria-current="page"' if name == current else ""
+            parts.append(f'<a href="{href}"{here}>{html.escape(label)}</a>')
+    return "\n    ".join(parts)
+
+
 def build_wiki():
-    nav = []
-    for name, label in WIKI:
-        href = "index.html" if name == "Home" else f"{name}.html"
-        nav.append((name, f'<a href="{href}"{{cur_{name}}}>{html.escape(label)}</a>'))
-    for name, label in WIKI:
-        src = ROOT / "docs" / f"{name}.md"
-        if not src.exists():
-            continue
-        text = src.read_text()
-        title = first_heading(text, label)
+    for at, (name, label) in enumerate(PAGES):
+        text = (ROOT / "docs" / f"{name}.md").read_text()
         content = fix_links(md(text), True)
-        side = "\n".join(link.replace("{cur_" + n + "}", ' aria-current="page"' if n == name else "") for n, link in nav)
-        edit = f'{REPO_URL}/edit/main/docs/{name}.md'
+        following = ""
+        if at + 1 < len(PAGES):
+            next_name, next_label = PAGES[at + 1]
+            following = f'<a class="next" href="{next_name}.html">Next: {html.escape(next_label)}</a>'
         body = f'''
 <div class="wrap wiki">
-  <nav class="wiki-nav" aria-label="Wiki pages">
-    <p class="eyebrow">Wiki</p>
-    {side}
-  </nav>
+  <details class="wiki-nav" data-wiki-nav open>
+    <summary>Wiki pages</summary>
+    <nav aria-label="Wiki pages">
+    {wiki_menu(name)}
+    </nav>
+  </details>
   <article class="prose">
     {content}
-    <p class="edit"><a href="{edit}">Edit this page on GitHub</a></p>
+    <p class="edit">{following}<a href="{REPO_URL}/edit/main/docs/{name}.md">Edit this page on GitHub</a></p>
   </article>
 </div>'''
         out = "wiki/index.html" if name == "Home" else f"wiki/{name}.html"
-        page(out, f"{title} · Slipstick wiki", body, "wiki")
+        page(out, f"{first_heading(text, label)} · Slipstick wiki", body, "wiki")
 
 
 def main():

@@ -5,18 +5,29 @@ import java.math.MathContext
 import kotlin.math.abs
 import kotlin.math.max
 
-/** Integrals, derivatives, sums and equation solving. X is always the variable. */
+/**
+ * Integrals, derivatives, sums and equation solving. X is always the variable, except in [solve].
+ *
+ * These try the function at many places and work with decimals only. A result that turns out to be a tidy
+ * fraction or root is recognised afterwards, in [Formatter.guess].
+ *
+ * The tolerances are a balance between right digits and time. If you change one, run the tests: the 420
+ * answers in golden.tsv include integrals and derivatives.
+ */
 object Numeric {
-    private fun sample(c: Context, f: Node, x: Double, t: Tok = Tok.X): Double {
+    /** The value of [f] at [x]. [Context.tick] lets AC stop it and limits how often this can happen. */
+    private fun sample(c: Context, f: Node, x: Double, t: Token = Token.X): Double {
         c.tick()
         c.vars[t] = Num.raw(x)
-        return f.num(c).v
+        return f.num(c).decimal
     }
 
     /** Trims the digits that a numeric method cannot be trusted with. */
     private fun trim(x: Double, digits: Int) = Num.of(BigDecimal.valueOf(round15(x)).round(MathContext(digits)).toDouble())
 
-    // Gauss-Kronrod 7/15-point nodes and weights on [-1, 1].
+    // Gauss-Kronrod nodes and weights on [-1, 1], from the tables that are published for it. XK holds the 15
+    // places to try the function (they are symmetric, so only half are listed), WK their weights, and WG the
+    // weights of the 7-point rule that uses every second place.
     private val XK = doubleArrayOf(
         0.991455371120812639206854697526329, 0.949107912342758524526189684047851, 0.864864423359769072789712788640926,
         0.741531185599394439863864773280788, 0.586087235467691130294144838258730, 0.405845151377397166906606412076961,
@@ -32,9 +43,16 @@ object Numeric {
         0.381830050505118944950369775488975, 0.417959183673469387755102040816327,
     )
 
-    fun integrate(c: Context, f: Node, lo: Num, hi: Num): Num = c.withVariable(Tok.X) {
+    /**
+     * The integral of [f] from [lo] to [hi], by adaptive Gauss-Kronrod quadrature.
+     *
+     * rule() works out one piece twice from the same 15 values, once as a 15-point and once as a 7-point
+     * rule. The difference tells how far off it may be. The piece that looks worst is cut in half and
+     * done again, until the whole is good to about 12 digits.
+     */
+    fun integrate(c: Context, f: Node, lo: Num, hi: Num): Num = c.withVariable(Token.X) {
         c.decimalOnly {
-            val (a, b) = lo.v to hi.v
+            val (a, b) = lo.decimal to hi.decimal
             if (a == b) return Num.ZERO
             class Part(val a: Double, val b: Double, val value: Double, val err: Double)
 
@@ -75,10 +93,17 @@ object Numeric {
         }
     }
 
-    /** Central differences with Richardson extrapolation (Ridders' method). */
-    fun derivative(c: Context, f: Node, at: Num): Num = c.withVariable(Tok.X) {
+    /**
+     * The derivative of [f] at [at], by central differences with Richardson extrapolation (Ridders' method).
+     *
+     * It takes the slope between x−h and x+h for smaller and smaller h, each 1.4 times smaller than the
+     * last. The table t combines them so that the errors cancel, and the entry that changed least is the
+     * answer. 1.96 is 1.4², because the error shrinks with h². It starts with three sizes of h in case the
+     * largest reaches a place where the function has no value.
+     */
+    fun derivative(c: Context, f: Node, at: Num): Num = c.withVariable(Token.X) {
         c.decimalOnly {
-            val x = at.v
+            val x = at.decimal
             sample(c, f, x)
             var best = 0.0
             var err = Double.MAX_VALUE
@@ -113,27 +138,32 @@ object Numeric {
         }
     }
 
-    fun sum(c: Context, f: Node, from: Num, to: Num): Num = c.withVariable(Tok.X) {
+    /** Σ: adds up [f] for each whole number from [from] to [to]. Exact as long as the terms are. */
+    fun sum(c: Context, f: Node, from: Num, to: Num): Num = c.withVariable(Token.X) {
         val a = from.toLongStrict()
         val b = to.toLongStrict()
         if (a > b || abs(a) >= 10_000_000_000 || abs(b) >= 10_000_000_000) mathError()
         var total = Num.ZERO
         for (i in a..b) {
             c.tick()
-            c.vars[Tok.X] = Num.of(i).let { if (c.exact) it else Num.raw(it.v) }
+            c.vars[Token.X] = Num.of(i).let { if (c.exact) it else Num.raw(it.decimal) }
             total = Ops.add(total, f.num(c))
         }
         total
     }
 
+    /** What SOLVE found. [residual] is the left side minus the right side there, shown as L−R. */
     class Root(val x: Num, val residual: Num)
 
-    /** Newton's method on left - right, starting from the current value of [t]. */
-    fun solve(c: Context, left: Node, right: Node?, t: Tok, guess: Double): Root = c.withVariable(t) {
+    /**
+     * Finds a value of [t] that makes both sides equal, starting at [guess]. Without a right side it solves
+     * left = 0. If Newton's method doesn't get anywhere from there it tries a few other places.
+     */
+    fun solve(c: Context, left: Node, right: Node?, t: Token, guess: Double): Root = c.withVariable(t) {
         c.decimalOnly {
             fun f(x: Double): Double? = try {
                 val l = sample(c, left, x, t)
-                if (right == null) l else Ops.sub(Num.raw(l), right.num(c)).v
+                if (right == null) l else Ops.sub(Num.raw(l), right.num(c)).decimal
             } catch (e: CalcError) {
                 if (e.kind == ErrorKind.MATH) null else throw e
             }
@@ -142,13 +172,17 @@ object Numeric {
             val starts = listOf(guess, guess + 1, guess - 1, guess * 2 + 0.5, 1.0, -1.0, 10.0, -10.0, 0.1, 100.0, -100.0, 1000.0)
             for (s in starts) newton(s, ::f)?.let { x ->
                 val nice = trim(x, 11)
-                val best = if (abs(f(nice.v) ?: 1.0) <= abs(f(x) ?: 1.0)) nice else Num.raw(x)
-                return Root(best, Num.raw(f(best.v) ?: 0.0))
+                val best = if (abs(f(nice.decimal) ?: 1.0) <= abs(f(x) ?: 1.0)) nice else Num.raw(x)
+                return Root(best, Num.raw(f(best.decimal) ?: 0.0))
             }
             throw CalcError(ErrorKind.CANT_SOLVE)
         }
     }
 
+    /**
+     * Newton's method: follow the slope at x down to zero, and repeat from there. Returns null if it gets
+     * stuck, for example at a place where the slope is flat.
+     */
     private inline fun newton(start: Double, f: (Double) -> Double?): Double? {
         var x = start
         var y = f(x) ?: return null

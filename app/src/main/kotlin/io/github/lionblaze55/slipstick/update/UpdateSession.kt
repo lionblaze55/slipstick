@@ -77,7 +77,10 @@ object UpdateSession {
         _state.value = when {
             !f.exists() -> State(release = s.release, error = "The download is gone. Try again.")
             AppUpdater.install(ctx, f) -> s.copy(opened = true)
-            else -> State(release = s.release, error = "Couldn't open Android's installer. You can get the update from ${s.release?.pageUrl}")
+            else -> State(
+                release = s.release,
+                error = "Couldn't open Android's installer. You can get the update from ${s.release?.pageUrl}",
+            )
         }
     }
 

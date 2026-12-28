@@ -46,7 +46,12 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.min
 
-/** The whole keypad, stretched to fill the space it is given. */
+/**
+ * The whole keypad, stretched to fill the space it is given.
+ *
+ * [Keypad] has everything in its own units, on a sheet 734 wide and 1112 high. Here sx and sy turn those
+ * into pixels across and down. They differ a little, because phones have different shapes.
+ */
 @Composable
 fun KeypadView(palette: Palette, faces: Faces, layer: Layer, onKey: (Key) -> Unit, modifier: Modifier = Modifier) {
     Box(modifier) {
@@ -80,7 +85,10 @@ private fun touchArea(s: Spot): Area {
     return Area(s.x - s.w / 2 - side, s.y - s.h / 2 - 34f, s.w + side * 2, s.h + 34f + 8f)
 }
 
-/** Everything printed on the body, drawn in one go. */
+/**
+ * Everything printed on the body, drawn in one go. A label on its own is centred above its key. Of two, one
+ * goes to the left edge and one to the right. If they don't fit they are squeezed.
+ */
 @Composable
 private fun Legends(palette: Palette, faces: Faces, layer: Layer) {
     Canvas(Modifier.fillMaxSize()) {
@@ -149,6 +157,10 @@ private fun DrawScope.cornerMarks(x: Float, w: Float, top: Float, bottom: Float,
     }
 }
 
+/**
+ * One key. It acts when the finger touches it, not when it lifts, so fast typing feels right.
+ * DEL repeats while it is held.
+ */
 @Composable
 private fun KeyCap(s: Spot, palette: Palette, faces: Faces, layer: Layer, onKey: (Key) -> Unit) {
     val press by rememberUpdatedState(onKey)
@@ -245,7 +257,9 @@ private fun DirectionPad(palette: Palette, onKey: (Key) -> Unit) {
         Modifier
             .semantics {
                 contentDescription = "Direction pad"
-                customActions = listOf(Key.UP, Key.DOWN, Key.LEFT, Key.RIGHT).map { k -> CustomAccessibilityAction(Keypad.spoken(k)) { press(k); true } }
+                customActions = listOf(Key.UP, Key.DOWN, Key.LEFT, Key.RIGHT).map { k ->
+                    CustomAccessibilityAction(Keypad.spoken(k)) { press(k); true }
+                }
             }
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -272,7 +286,11 @@ private fun DirectionPad(palette: Palette, onKey: (Key) -> Unit) {
             drawLine(lerp(palette.round, Color.Black, 0.3f), center + d * (r * 0.4f), center + d * (r * 0.88f), r * 0.018f)
         }
         drawCircle(lerp(palette.round, Color.Black, 0.22f), r * 0.36f, center)
-        for ((k, d) in listOf(Key.UP to Offset(0f, -1f), Key.DOWN to Offset(0f, 1f), Key.LEFT to Offset(-1f, 0f), Key.RIGHT to Offset(1f, 0f))) {
+        // The four arrows. The held one lights up.
+        val arrows = listOf(
+            Key.UP to Offset(0f, -1f), Key.DOWN to Offset(0f, 1f), Key.LEFT to Offset(-1f, 0f), Key.RIGHT to Offset(1f, 0f),
+        )
+        for ((k, d) in arrows) {
             val c = center + d * (r * 0.66f)
             val side = Offset(-d.y, d.x) * (r * 0.13f)
             val tip = d * (r * 0.095f)

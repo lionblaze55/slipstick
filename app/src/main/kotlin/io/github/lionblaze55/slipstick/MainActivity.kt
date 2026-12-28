@@ -33,6 +33,11 @@ import io.github.lionblaze55.slipstick.ui.Palette
 import io.github.lionblaze55.slipstick.ui.ScreenActions
 import kotlinx.coroutines.launch
 
+/**
+ * The only screen. It connects the calculator (through [CalculatorViewModel]) with what is drawn
+ * ([CalculatorScreen]), and does what only an Android activity can: vibration, sound, the clipboard, a
+ * keyboard, turning the screen.
+ */
 class MainActivity : ComponentActivity() {
     private val model: CalculatorViewModel by viewModels()
     private val settings by lazy { Settings(this) }
@@ -44,27 +49,28 @@ class MainActivity : ComponentActivity() {
         val faces = loadFaces(this)
 
         setContent {
-            val dark = when (settings.theme) {
-                Theme.SILVER -> false
-                Theme.DARK -> true
-                Theme.AUTO -> isSystemInDarkTheme()
+            val palette = when (settings.theme) {
+                Theme.SILVER -> Palette.Silver
+                Theme.DARK -> Palette.Dark
+                Theme.AUTO -> if (isSystemInDarkTheme()) Palette.Dark else Palette.Silver
             }
-            val palette = if (dark) Palette.Dark else Palette.Silver
             val display by model.display.collectAsStateWithLifecycle()
             val busy by model.busy.collectAsStateWithLifecycle()
             val view = LocalView.current
             val audio = remember { getSystemService(AUDIO_SERVICE) as AudioManager }
             val scope = rememberCoroutineScope()
 
-            LaunchedEffect(dark) {
+            // Status and navigation bar icons have to be readable on the body.
+            LaunchedEffect(palette) {
                 val clear = android.graphics.Color.TRANSPARENT
-                val bars = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, palette.body.toArgb())
+                val bars = if (palette.dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, palette.body.toArgb())
                 enableEdgeToEdge(bars, bars)
             }
             LaunchedEffect(settings.keepAwake) {
                 if (settings.keepAwake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
+            // SHIFT AC switches the calculator off, which closes the app.
             LaunchedEffect(display.off) {
                 if (display.off) { model.wake(); finish() }
             }
@@ -107,7 +113,10 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast("Copied $s")
     }
 
-    private fun clipboardText(): String = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+    private fun clipboardText(): String {
+        val clip = clipboard.primaryClip?.takeIf { it.itemCount > 0 } ?: return ""
+        return clip.getItemAt(0).coerceToText(this).toString()
+    }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
@@ -140,6 +149,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** The typefaces for the display and the keys. */
 fun loadFaces(c: android.content.Context): Faces {
     fun face(id: Int): Typeface = ResourcesCompat.getFont(c, id) ?: Typeface.DEFAULT
     return Faces(face(R.font.plex_sans), face(R.font.plex_sans_medium), face(R.font.plex_sans_semibold), face(R.font.plex_serif_italic))

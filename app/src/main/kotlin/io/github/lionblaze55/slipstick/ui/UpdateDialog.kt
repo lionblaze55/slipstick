@@ -55,7 +55,8 @@ fun UpdatePopup(settings: Settings) {
         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
             Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(12.dp)) {
                 Text("Update available", fontFamily = Plex, fontWeight = FontWeight.SemiBold, fontSize = 21.sp)
-                Text("Slipstick ${r.version} is ready. You have ${BuildConfig.VERSION_NAME}.", color = dim, fontFamily = Plex, fontSize = 15.sp)
+                val versions = "Slipstick ${r.version} is ready. You have ${BuildConfig.VERSION_NAME}."
+                Text(versions, color = dim, fontFamily = Plex, fontSize = 15.sp)
                 if (r.notes.isNotBlank()) {
                     Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
                         Text(r.notes, fontFamily = Plex, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.sp)
@@ -70,9 +71,13 @@ fun UpdatePopup(settings: Settings) {
                     state.error != null -> Text(state.error!!, color = MaterialTheme.colorScheme.error, fontFamily = Plex, fontSize = 14.sp)
                 }
                 if (!state.downloading) {
-                    Button({ if (state.file != null) UpdateSession.install(ctx) else UpdateSession.startDownload(ctx) }, Modifier.fillMaxWidth()) {
-                        Text(if (state.file != null) "Install" else if (state.error != null) "Try again" else "Update", fontFamily = Plex, fontSize = 16.sp)
+                    val label = when {
+                        state.file != null -> "Install"
+                        state.error != null -> "Try again"
+                        else -> "Update"
                     }
+                    val act = { if (state.file != null) UpdateSession.install(ctx) else UpdateSession.startDownload(ctx) }
+                    Button(act, Modifier.fillMaxWidth()) { Text(label, fontFamily = Plex, fontSize = 16.sp) }
                     Row(Modifier.fillMaxWidth()) {
                         TextButton({
                             settings.useCheckUpdates(false)

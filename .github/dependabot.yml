@@ -1,5 +1,5 @@
 # Opens a pull request when something Slipstick is built with has a new version.
-# What to do with them is under "Update libraries" in docs/Recipes.md.
+# What to do with them is under "Library updates" in docs/Maintenance.md.
 version: 2
 updates:
   - package-ecosystem: gradle

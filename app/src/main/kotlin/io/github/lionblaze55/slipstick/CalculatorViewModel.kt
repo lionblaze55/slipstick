@@ -18,10 +18,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Connects the [Calculator] to the screen. All calculator work happens on one background thread, in order. */
+/**
+ * Connects the [Calculator] to the screen.
+ *
+ * All calculator work happens on one background thread, in order, so a slow integral never freezes the
+ * app and keys pressed meanwhile are not lost. After each one there is a new [display] to draw, and a
+ * moment later everything is saved.
+ *
+ * A view model outlives the activity when the phone is turned, so nothing is lost then either.
+ */
 class CalculatorViewModel(app: Application) : AndroidViewModel(app) {
     @OptIn(ExperimentalCoroutinesApi::class)
     private val worker = Dispatchers.Default.limitedParallelism(1)
+    /** Where [Calculator.save] is kept. The app's own settings are in another file, see Settings.kt. */
     private val store = app.getSharedPreferences("calculator", Context.MODE_PRIVATE)
     private val calc = Calculator().apply {
         @Suppress("UNCHECKED_CAST")
@@ -42,14 +51,17 @@ class CalculatorViewModel(app: Application) : AndroidViewModel(app) {
         work { calc.press(key) }
     }
 
+    // What a finger on the display can do. See "Touch extras" in Calculator.kt.
     fun choose(index: Int) = work { calc.choose(index) }
     fun selectCell(r: Int, c: Int) = work { calc.selectCell(r, c) }
     fun placeCursor(row: Row, index: Int) { val path = Line.pathTo(row); work { calc.placeCursor(path, index) } }
     suspend fun paste(text: String): Boolean = withContext(worker) { calc.paste(text).also { _display.value = calc.display() } }
     suspend fun answerText(decimal: Boolean): String? = withContext(worker) { calc.answerText(decimal) }
 
+    /** Runs [action] after everything that is already waiting, then shows and saves the result. */
     private fun work(action: () -> Unit) {
         viewModelScope.launch(worker) {
+            // Only say "busy" when it takes longer than 150 ms, or it would flicker with every key.
             val flag = viewModelScope.launch(Dispatchers.Default) { delay(150); _busy.value = true }
             action()
             flag.cancel()
@@ -59,6 +71,7 @@ class CalculatorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Saves once the user stops typing for a moment. */
     private fun saveSoon() {
         saving?.cancel()
         saving = viewModelScope.launch(worker) { delay(400); save() }

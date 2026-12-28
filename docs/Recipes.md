@@ -1,63 +1,93 @@
-# Recipes
+# Changing things
 
-Steps for common jobs. When you're done, always run `./gradlew :engine:test testDebugUnitTest lintDebug`.
+Steps for changing what's already there. For something new, see [adding things](Extending.md). When you're
+done, always run `./gradlew :engine:test testDebugUnitTest lintDebug`.
 
 ## Fix a wrong answer
 
-1. Write the keys as a test in `CalculatorTest.kt`, with the right answer. `Keys.kt` next to it has the
-   short names for the keys.
-2. See it fail.
-3. If the calculation is wrong, look in `Parser.kt` for the order of operations and follow it to the
-   function that does the work. If the number is right but looks wrong, it's `Formatter.kt`.
-4. See the test pass.
+1. Write the keys as a test in `CalculatorTest.kt`, with the right answer. [Writing a
+   test](Testing.md#write-a-test) says how.
+2. Run it and see it fail.
+3. Find out which part is wrong. Press S⇔D: if the decimal is right and the exact answer isn't, it's
+   `Formatter.kt` or `Exact.kt`. If the decimal is wrong too, begin at the function's line in `function()` or
+   `template()` in `Parser.kt` and follow it to what does the work.
+4. Fix it and see the test pass.
 
-## Move a key or change its label
+## Change what a key types
 
-It's all in `ui/Keypad.kt`. `spots` has the positions, `face()` is what's on the key and `marks()` is
-what's above it. `SPOKEN` is what a screen reader says.
+`Typing` in `Key.kt` has a table each for a key by itself, after SHIFT and after ALPHA. Change the line of the key.
+Keys that open boxes are in `TEMPLATES` and `SHIFTED_TEMPLATES`. The second part of those is what the key types in
+line format.
 
 ## Change what a key does
 
-- **It types something:** `Typing` in `Key.kt` has a table for each of plain, SHIFT and ALPHA.
-- **It does something:** `command()` in `Calculator.kt`.
+`command()` in `Calculator.kt` has a line for each key that does something, such as =, MODE or CALC.
 
-## Add a function
+## Move a key or change its label
 
-1. `Expr.kt`: add it to `Tok` with the text to show. Use `Kind.FUNC` and end the text with `(` for
-   something like `sin(`.
-2. `Parser.kt`: say what it does in `function()`.
-3. `Key.kt` for a key, or a menu in `Calculator.kt`, so people can type it.
-4. Add a test.
+It's all in `ui/Keypad.kt`:
 
-## Add a menu entry
-
-The menus are near the end of `Calculator.kt`. An entry is `Option("Label") { what it does }`, and its
-number is its place in the list.
-
-## Update the constants
-
-`Tables.kt` has them. NIST publishes [new values](https://physics.nist.gov/cuu/Constants/) every four
-years. Change the numbers, the year in the comment and the one in
-[Compared to the fx-115ES](Compared-to-the-fx-115ES.md).
+- `spots` has the positions. The numbers are the middle of a key, on a sheet 734 wide and 1112 high.
+- `face()` is what's on the key.
+- `marks()` is what's above it. For plain text use `shift("SOLVE")` or `alpha("X")`.
+- `SPOKEN` is what a screen reader says.
 
 ## Change the colours
 
-`Palette` at the end of `ui/Keypad.kt` has one block for each theme.
+`Palette` in `ui/Palette.kt` has one block for each theme. The comment above it says what each colour is for. The
+colour behind the app while it starts is separate, in `app/src/main/res/values/values.xml`.
 
-## Make new check answers
+The website has its own colours at the top of `site/assets/style.css`.
 
-`tools/golden.py` writes 420 key sequences with answers worked out by mpmath, a separate maths library.
-Run it with `python3 tools/golden.py` after `pip install mpmath`.
+## Add a menu entry
 
-## Update libraries
+The menus are in `Menus.kt`. An entry is `Option("Label") { what it does }`, and its number is its place in the
+list. One that only types a symbol is shorter:
 
-Dependabot opens a pull request each month. If the Build check passes, install the app once and try a
-few calculations, then merge. The versions are in `gradle/libs.versions.toml`. Leave alone what you
-don't need: the engine has no libraries at all, and the app only uses Android's own.
+```kotlin
+option(Token.DET)
+```
 
-## New Android version
+A page can have nine entries. For more, add another list to the menu, which makes a second page.
 
-Raise `compileSdk`, `targetSdk` and `buildToolsVersion` in `app/build.gradle.kts` and run the app on it.
+## Change the order of operations
+
+In `Parser.kt` there's one function for each level, listed at the top of the class. Move the operator's line to
+the function of another level.
+
+For example, newer Casio calculators do a × that's left out before ÷ and say that 6÷2(1+2) is 1. That's
+`startsHiddenProduct()`, which `product()` uses. Change the test `hiddenMultiplication` first, so you notice what
+else changes.
+
+## Update the constants
+
+`Tables.kt` has them. [NIST](https://physics.nist.gov/cuu/Constants/) publishes new values every four years.
+
+1. Change the numbers in `Tables.kt`, and the year in its comment.
+2. Change them in [constants and conversions](Constants-and-conversions.md) too. A test fails until both agree.
+3. Change the year in [compared to the fx-115ES](Compared-to-the-fx-115ES.md).
+
+Only add new constants at the end. The number people type is the place in the list, and saved lines use it.
+
+## Change how many digits are shown
+
+`maxDigits` in `Formatter.kt`. Inside, numbers have 15 digits (`MC15` in `Values.kt`), so more than about 12 would
+show rounding errors.
+
+## Change a text in the app
+
+There's no separate list of texts. Search the code for the words. The app is only in English.
+
+## Change the icon
+
+`ic_foreground.xml` and `ic_monochrome.xml` in `app/src/main/res/drawable/`. The background colour is in
+`values.xml`. The website has its own copy, `site/assets/icon.svg`.
+
+## Change the wiki
+
+These pages are Markdown files in `docs/`. A new page also needs a line in the `WIKI` list in `site/build.py`,
+which puts it in the menu, and one in [the overview](Home.md). Run `python3 tools/check_docs.py` afterwards. The
+website updates by itself after you push. To see it first, see [the website](Releasing.md#the-website).
 
 ## New screenshots for the website
 

@@ -25,6 +25,11 @@ same keys, like FACT and GCD. Those aren't here.
 ## Not checked against the real thing
 
 The answers have been compared with a separate maths library, and the keys and menus with the manual
-and a photo. Small things in how typing behaves, like the way DEL steps back through a fraction, are a
-best guess. If you have an fx-115ES and see a difference, please open an
+and a photo. Nobody has checked these against a real one yet, so they're a best guess:
+
+- How DEL steps back through a fraction or root
+- RCL and a letter in the middle of a line, which clears what you typed
+- = on an equation, or on an integral with an empty limit, which gives a Syntax ERROR
+
+If you have an fx-115ES and see a difference, please open an
 [issue](https://github.com/lionblaze55/slipstick/issues) with the keys you pressed.

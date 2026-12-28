@@ -64,6 +64,18 @@ class ScreenActions(
     val longPress: () -> Unit = {},
 )
 
+/**
+ * The display. The engine says what is on it ([Display.content]) and each kind has its own view below:
+ *
+ *     Entry, Answer  EntryView   an expression with its answer
+ *     Ask            AskView     a question such as A?
+ *     Grid           GridView    STAT, EQN, MATRIX, VECTOR and TABLE
+ *     Menu           MenuView    a numbered menu
+ *     Picker         PickerView  the CONST and CONV lists
+ *     Notice         NoticeView  errors and messages
+ *
+ * Everything is drawn with [Typesetter], also ordinary words, so that symbols look the same everywhere.
+ */
 @Composable
 fun ScreenView(display: Display, busy: Boolean, palette: Palette, faces: Faces, actions: ScreenActions, modifier: Modifier = Modifier) {
     // The contrast setting works by thinning the ink, as it does on a real display.
@@ -89,12 +101,15 @@ fun ScreenView(display: Display, busy: Boolean, palette: Palette, faces: Faces, 
 @Composable
 private fun Label(s: String, size: Dp, color: Color, faces: Faces, modifier: Modifier = Modifier, bold: Boolean = false) {
     val d = LocalDensity.current
-    val box = remember(s, size, color, d) { Typesetter(faces, color.toArgb()).text(s, with(d) { size.toPx() }, if (bold) faces.bold else faces.medium) }
+    val box = remember(s, size, color, d) {
+        Typesetter(faces, color.toArgb()).text(s, with(d) { size.toPx() }, if (bold) faces.bold else faces.medium)
+    }
     Art(box, modifier.semantics { contentDescription = s })
 }
 
+/** Puts a [MathBox] on the screen, as large as it is. */
 @Composable
-private fun Art(box: io.github.lionblaze55.slipstick.ui.Box, modifier: Modifier = Modifier) {
+private fun Art(box: MathBox, modifier: Modifier = Modifier) {
     val d = LocalDensity.current
     Canvas(modifier.size(with(d) { box.w.toDp() }, with(d) { box.h.toDp() })) {
         // Shrinks if the layout gave it less room than it wanted.
@@ -106,11 +121,19 @@ private fun Art(box: io.github.lionblaze55.slipstick.ui.Box, modifier: Modifier 
     }
 }
 
+/** The signs along the top: SHIFT, the mode, the angle unit and so on. */
 @Composable
 private fun StatusLine(s: Status, busy: Boolean, ink: Color, palette: Palette, faces: Faces) {
-    Row(Modifier.fillMaxWidth().height(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+    Row(
+        Modifier.fillMaxWidth().height(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
         @Composable fun flag(on: Boolean, text: String, back: Color = ink.copy(alpha = 0.8f)) {
-            if (on) Box(Modifier.background(back, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp)) { Label(text, 11.dp, palette.screen, faces, bold = true) }
+            if (!on) return
+            Box(Modifier.background(back, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp)) {
+                Label(text, 11.dp, palette.screen, faces, bold = true)
+            }
         }
         flag(s.shift, "S", palette.shift)
         flag(s.alpha, "A", palette.alpha)
@@ -141,7 +164,9 @@ private fun StatusLine(s: Status, busy: Boolean, ink: Color, palette: Palette, f
  * [compact] is for the small strips in prompts and tables, which hold only one of the two.
  */
 @Composable
-private fun EntryView(line: Line, answer: List<MathRow>, label: String, ink: Color, faces: Faces, actions: ScreenActions, compact: Boolean = false) {
+private fun EntryView(
+    line: Line, answer: List<MathRow>, label: String, ink: Color, faces: Faces, actions: ScreenActions, compact: Boolean = false,
+) {
     val d = LocalDensity.current
     val set = remember(faces, ink) { Typesetter(faces, ink.toArgb()) }
     // How far the expression has been scrolled to keep the cursor in view.
@@ -155,7 +180,9 @@ private fun EntryView(line: Line, answer: List<MathRow>, label: String, ink: Col
         Modifier.fillMaxSize().clipToBounds()
             .semantics { contentDescription = spoken.ifEmpty { "Empty" }; liveRegion = LiveRegionMode.Polite }
             .pointerInput(Unit) {
-                detectTapGestures(onLongPress = { actions.longPress() }) { p -> seen.nearest(p)?.let { actions.placeCursor(it.row, it.index) } }
+                detectTapGestures(onLongPress = { actions.longPress() }) { p ->
+                    seen.nearest(p)?.let { actions.placeCursor(it.row, it.index) }
+                }
             },
     ) {
         val unit = with(d) { 1.dp.toPx() }
@@ -181,6 +208,7 @@ private fun EntryView(line: Line, answer: List<MathRow>, label: String, ink: Col
         val fit = minOf(1f, maxOf(0.7f, width / maxOf(1f, b.w)), maxOf(0.42f, height / b.h))
         val stops = b.stops(0f, b.up)
         val stop = line.at?.let { r -> stops.firstOrNull { it.row === r && it.index == line.index } }
+        // Scroll just far enough to keep the cursor on the display.
         if (b.w * fit <= width) scroll = 0f
         else if (stop != null) {
             val x = stop.x * fit
@@ -205,17 +233,17 @@ private fun EntryView(line: Line, answer: List<MathRow>, label: String, ink: Col
 
 /** Remembers where things were drawn, to work out what a tap landed on. */
 private class Placement {
-    private var stops: List<io.github.lionblaze55.slipstick.ui.Box.Stop> = emptyList()
+    private var stops: List<MathBox.Stop> = emptyList()
     private var x = 0f
     private var y = 0f
     private var scale = 1f
 
-    fun set(line: Line, stops: List<io.github.lionblaze55.slipstick.ui.Box.Stop>, x: Float, y: Float, scale: Float) {
+    fun set(line: Line, stops: List<MathBox.Stop>, x: Float, y: Float, scale: Float) {
         this.stops = if (line.row.isEmpty) emptyList() else stops
         this.x = x; this.y = y; this.scale = scale
     }
 
-    fun nearest(p: Offset): io.github.lionblaze55.slipstick.ui.Box.Stop? = stops.minByOrNull { s ->
+    fun nearest(p: Offset): MathBox.Stop? = stops.minByOrNull { s ->
         val dx = p.x - (x + s.x * scale)
         val top = y + s.top * scale
         val bottom = y + s.bottom * scale
@@ -225,7 +253,8 @@ private class Placement {
     }
 }
 
-private fun DrawScope.put(b: io.github.lionblaze55.slipstick.ui.Box, x: Float, y: Float, scale: Float) = drawIntoCanvas {
+/** Draws [b] with the start of its baseline at ([x], [y]). */
+private fun DrawScope.put(b: MathBox, x: Float, y: Float, scale: Float) = drawIntoCanvas {
     val n = it.nativeCanvas
     n.save()
     n.translate(x, y)
@@ -245,10 +274,12 @@ private fun rememberBlink(key: Any): () -> Boolean {
     return { on }
 }
 
+/** Up to four entries get a line each, more go in two columns. */
 @Composable
 private fun MenuView(c: Content.Menu, ink: Color, faces: Faces, actions: ScreenActions) {
     Column(Modifier.fillMaxSize()) {
-        Label(c.title + if (c.pages > 1) "   ${c.page + 1}/${c.pages}" else "", 13.dp, ink.copy(alpha = ink.alpha * 0.7f), faces, bold = true)
+        val pages = if (c.pages > 1) "   ${c.page + 1}/${c.pages}" else ""
+        Label(c.title + pages, 13.dp, ink.copy(alpha = ink.alpha * 0.7f), faces, bold = true)
         val wide = c.options.size <= 4
         val perRow = if (wide) 1 else 2
         for (r in 0 until maxOf(4, (c.options.size + perRow - 1) / perRow)) {
@@ -256,10 +287,8 @@ private fun MenuView(c: Content.Menu, ink: Color, faces: Faces, actions: ScreenA
                 for (k in 0 until perRow) {
                     val i = r * perRow + k
                     val o = c.options.getOrNull(i)
-                    Row(
-                        Modifier.weight(1f).fillMaxHeight().then(if (o != null) Modifier.clip(RoundedCornerShape(8.dp)).clickable { actions.choose(i) } else Modifier),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    val tap = if (o == null) Modifier else Modifier.clip(RoundedCornerShape(8.dp)).clickable { actions.choose(i) }
+                    Row(Modifier.weight(1f).fillMaxHeight().then(tap), verticalAlignment = Alignment.CenterVertically) {
                         if (o != null) {
                             Label("${i + 1}:", 20.dp, ink.copy(alpha = ink.alpha * 0.6f), faces)
                             Spacer(Modifier.width(4.dp))
@@ -272,6 +301,7 @@ private fun MenuView(c: Content.Menu, ink: Color, faces: Faces, actions: ScreenA
     }
 }
 
+/** An error or another message, with what the keys do. */
 @Composable
 private fun NoticeView(c: Content.Notice, ink: Color, faces: Faces) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
@@ -284,10 +314,15 @@ private fun NoticeView(c: Content.Notice, ink: Color, faces: Faces) {
     }
 }
 
+/** The expression on top, what is asked for in the middle, and the value below. */
 @Composable
 private fun AskView(c: Content.Ask, ink: Color, faces: Faces, actions: ScreenActions) {
     Column(Modifier.fillMaxSize()) {
-        c.expression?.let { Box(Modifier.weight(1f)) { EntryView(Line(it), emptyList(), "", ink.copy(alpha = ink.alpha * 0.75f), faces, ScreenActions(), compact = true) } }
+        c.expression?.let {
+            Box(Modifier.weight(1f)) {
+                EntryView(Line(it), emptyList(), "", ink.copy(alpha = ink.alpha * 0.75f), faces, ScreenActions(), compact = true)
+            }
+        }
         Label(c.label, 24.dp, ink, faces)
         Box(Modifier.weight(1f)) {
             // The stored value sits on the right; typing a new one starts on the left.
@@ -297,6 +332,7 @@ private fun AskView(c: Content.Ask, ink: Color, faces: Faces, actions: ScreenAct
     }
 }
 
+/** The CONST and CONV lists. */
 @Composable
 private fun PickerView(c: Content.Picker, ink: Color, palette: Palette, faces: Faces, actions: ScreenActions) {
     val list = rememberLazyListState(maxOf(0, c.selected - 1))
@@ -320,7 +356,10 @@ private fun PickerView(c: Content.Picker, ink: Color, palette: Palette, faces: F
                     Spacer(Modifier.width(12.dp))
                     if (name.isEmpty()) Label(symbol, 18.dp, color, faces) else {
                         val d = LocalDensity.current
-                        Box(Modifier.width(48.dp)) { Art(remember(symbol, color, d) { Typesetter(faces, color.toArgb()).constant(symbol, with(d) { 20.dp.toPx() }) }) }
+                        val box = remember(symbol, color, d) {
+                            Typesetter(faces, color.toArgb()).constant(symbol, with(d) { 20.dp.toPx() })
+                        }
+                        Box(Modifier.width(48.dp)) { Art(box) }
                         Label(name, 15.dp, color, faces)
                     }
                 }
@@ -329,13 +368,16 @@ private fun PickerView(c: Content.Picker, ink: Color, palette: Palette, faces: F
     }
 }
 
+/** A table of numbers. The selected one is repeated large at the bottom, where typing also shows up. */
 @Composable
 private fun GridView(c: Content.Grid, ink: Color, palette: Palette, faces: Faces, actions: ScreenActions) {
     val list = rememberLazyListState()
-    LaunchedEffect(c.r, c.rows.size) {
+    LaunchedEffect(c.row, c.rows.size) {
         val shown = list.layoutInfo.visibleItemsInfo
         // Only scroll when the selected row is out of sight.
-        if (shown.none { it.index == c.r && it.offset >= 0 && it.offset + it.size <= list.layoutInfo.viewportEndOffset }) list.scrollToItem(maxOf(0, c.r - 1))
+        val end = list.layoutInfo.viewportEndOffset
+        val inSight = shown.any { it.index == c.row && it.offset >= 0 && it.offset + it.size <= end }
+        if (!inSight) list.scrollToItem(maxOf(0, c.row - 1))
     }
     val d = LocalDensity.current
     val dim = ink.copy(alpha = ink.alpha * 0.6f)
@@ -349,22 +391,28 @@ private fun GridView(c: Content.Grid, ink: Color, palette: Palette, faces: Faces
                 Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(if (c.corner.isEmpty()) 28.dp else 54.dp)) { Label(c.rows[r], 12.dp, dim, faces) }
                     for (k in c.columns.indices) {
-                        val on = r == c.r && k == c.c
+                        val on = r == c.row && k == c.column
                         Box(
-                            Modifier.weight(1f).fillMaxHeight().padding(1.dp).background(if (on) ink else ink.copy(alpha = 0.07f), RoundedCornerShape(4.dp))
+                            Modifier.weight(1f).fillMaxHeight().padding(1.dp)
+                                .background(if (on) ink else ink.copy(alpha = 0.07f), RoundedCornerShape(4.dp))
                                 .clickable { actions.selectCell(r, k) }.padding(horizontal = 5.dp),
                             Alignment.CenterEnd,
                         ) {
                             val color = if (on) palette.screen else ink
-                            c.cells[r][k]?.let { row -> Art(remember(row, color, d) { Typesetter(faces, color.toArgb()).row(row, with(d) { 16.dp.toPx() }) }) }
+                            c.cells[r][k]?.let { row ->
+                                Art(remember(row, color, d) { Typesetter(faces, color.toArgb()).row(row, with(d) { 16.dp.toPx() }) })
+                            }
                         }
                     }
                 }
             }
         }
         Box(Modifier.fillMaxWidth().height(42.dp).padding(top = 2.dp)) {
-            if (c.footer.at == null) EntryView(Line(MathRow()), listOf(c.footer.row), "", ink, faces, ScreenActions(longPress = actions.longPress), compact = true)
-            else EntryView(c.footer, emptyList(), "", ink, faces, actions, compact = true)
+            // Without a cursor it's a stored value, shown on the right like an answer.
+            if (c.footer.at == null) {
+                val holdOnly = ScreenActions(longPress = actions.longPress)
+                EntryView(Line(MathRow()), listOf(c.footer.row), "", ink, faces, holdOnly, compact = true)
+            } else EntryView(c.footer, emptyList(), "", ink, faces, actions, compact = true)
         }
     }
 }

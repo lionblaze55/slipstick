@@ -1,6 +1,14 @@
 package io.github.lionblaze55.slipstick.engine
 
-/** Drives a [Calculator] from readable key names and reads the screen back as text. */
+/**
+ * Drives a [Calculator] from readable key names and reads the screen back as text.
+ *
+ * A key is its name in [Key], in any case: sin, rcl, ENG, right. Keys with awkward names have a short one
+ * in the list below, and S and A stand for SHIFT and ALPHA. So "S sin 1 frac 2 =" is SHIFT sin 1 (fraction) 2 =.
+ *
+ * In answers a fraction is [1/2], a root is √(2) and a power is ^(3). Digits after ×10 are written like
+ * the rest, so 5×10−3 is 0.005.
+ */
 class Bench(val calc: Calculator = Calculator()) {
     private val names = mapOf(
         "+" to Key.PLUS, "-" to Key.MINUS, "*" to Key.TIMES, "/" to Key.DIVIDE, "=" to Key.EQUALS, "." to Key.POINT,
@@ -31,14 +39,20 @@ class Bench(val calc: Calculator = Calculator()) {
             is Content.Picker -> c.title
         }
 
-    val input: String get() = when (val c = screen) { is Content.Entry -> text(c.line.row); is Content.Grid -> text(c.footer.row); else -> "" }
+    /** The line being typed, or the big value under a grid. */
+    val input: String
+        get() = when (val c = screen) {
+            is Content.Entry -> text(c.line.row)
+            is Content.Grid -> text(c.footer.row)
+            else -> ""
+        }
 
     companion object {
         fun text(r: Row): String = r.items.joinToString("") { i ->
             when (i) {
-                is Sym -> i.text
-                is Txt -> i.s
-                is Tpl -> i.slots.map { text(it) }.let { s ->
+                is Symbol -> i.text
+                is PlainText -> i.text
+                is Template -> i.slots.map { text(it) }.let { s ->
                     when (i.shape) {
                         Shape.FRAC -> "[${s[0]}/${s[1]}]"
                         Shape.MIXED -> "[${s[0]} ${s[1]}/${s[2]}]"

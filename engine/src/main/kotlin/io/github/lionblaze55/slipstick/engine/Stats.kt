@@ -13,8 +13,14 @@ enum class StatType(val label: String) {
     val paired get() = this != ONE_VAR
 }
 
-/** Sums, averages and regression over the data in the STAT editor. */
+/**
+ * Sums, averages and regression over the data in the STAT editor.
+ *
+ * A new one is made for every calculation. The sums are lazy, so only what an expression asks for is
+ * worked out.
+ */
 class Stats(private val type: StatType, private val x: List<Num>, private val y: List<Num>, private val freq: List<Num>) {
+    /** Adds up f(row), each as often as its frequency says. */
     private fun total(f: (Int) -> Num): Num = x.indices.fold(Num.ZERO) { s, i -> Ops.add(s, Ops.mul(f(i), freq[i])) }
     private fun p(a: Num, n: Int): Num = Ops.intPower(a, n) as Num
 
@@ -34,37 +40,39 @@ class Stats(private val type: StatType, private val x: List<Num>, private val y:
     private fun deviation(sum: Num, squares: Num, sample: Boolean): Num =
         Ops.sqrt(Ops.div(spread(sum, squares), if (sample) Ops.sub(n, Num.ONE) else n))
 
-    fun variable(t: Tok): Num {
+    /** The value of a STAT symbol such as Σx or x̄. */
+    fun variable(t: Token): Num {
         if (t in PAIRED && !type.paired) syntaxError()
         if (x.isEmpty()) mathError()
         return when (t) {
-            Tok.S_N -> n
-            Tok.S_X -> sx
-            Tok.S_X2 -> sx2
-            Tok.S_Y -> sy
-            Tok.S_Y2 -> sy2
-            Tok.S_XY -> sxy
-            Tok.S_X3 -> sx3
-            Tok.S_X2Y -> sx2y
-            Tok.S_X4 -> sx4
-            Tok.S_MX -> Ops.div(sx, n)
-            Tok.S_MY -> Ops.div(sy, n)
-            Tok.S_SX -> deviation(sx, sx2, false)
-            Tok.S_SX1 -> deviation(sx, sx2, true)
-            Tok.S_SY -> deviation(sy, sy2, false)
-            Tok.S_SY1 -> deviation(sy, sy2, true)
-            Tok.S_MINX -> x.minBy { it.v }
-            Tok.S_MAXX -> x.maxBy { it.v }
-            Tok.S_MINY -> y.minBy { it.v }
-            Tok.S_MAXY -> y.maxBy { it.v }
-            Tok.S_A -> fit.a
-            Tok.S_B -> fit.b
-            Tok.S_C -> fit.c ?: syntaxError()
-            Tok.S_R -> fit.r ?: syntaxError()
+            Token.S_N -> n
+            Token.S_X -> sx
+            Token.S_X2 -> sx2
+            Token.S_Y -> sy
+            Token.S_Y2 -> sy2
+            Token.S_XY -> sxy
+            Token.S_X3 -> sx3
+            Token.S_X2Y -> sx2y
+            Token.S_X4 -> sx4
+            Token.S_MX -> Ops.div(sx, n)
+            Token.S_MY -> Ops.div(sy, n)
+            Token.S_SX -> deviation(sx, sx2, false)
+            Token.S_SX1 -> deviation(sx, sx2, true)
+            Token.S_SY -> deviation(sy, sy2, false)
+            Token.S_SY1 -> deviation(sy, sy2, true)
+            Token.S_MINX -> x.minBy { it.decimal }
+            Token.S_MAXX -> x.maxBy { it.decimal }
+            Token.S_MINY -> y.minBy { it.decimal }
+            Token.S_MAXY -> y.maxBy { it.decimal }
+            Token.S_A -> fit.a
+            Token.S_B -> fit.b
+            Token.S_C -> fit.c ?: syntaxError()
+            Token.S_R -> fit.r ?: syntaxError()
             else -> syntaxError()
         }
     }
 
+    /** The numbers A, B, C and r of the fitted curve. Only the quadratic has a C, and it has no r. */
     private class Fit(val a: Num, val b: Num, val c: Num?, val r: Num?)
 
     private val fit: Fit by lazy {
@@ -74,15 +82,16 @@ class Stats(private val type: StatType, private val x: List<Num>, private val y:
             StatType.LINEAR -> line(x, y)
             // The other curves are straight lines once X, Y or both are transformed.
             StatType.LOG -> line(x.map(::log), y)
-            StatType.EXP -> line(x, y.map(::log)).let { Fit(Num.of(exp(it.a.v)), it.b, null, it.r) }
-            StatType.AB_EXP -> line(x, y.map(::log)).let { Fit(Num.of(exp(it.a.v)), Num.of(exp(it.b.v)), null, it.r) }
-            StatType.POWER -> line(x.map(::log), y.map(::log)).let { Fit(Num.of(exp(it.a.v)), it.b, null, it.r) }
+            StatType.EXP -> line(x, y.map(::log)).let { Fit(Num.of(exp(it.a.decimal)), it.b, null, it.r) }
+            StatType.AB_EXP -> line(x, y.map(::log)).let { Fit(Num.of(exp(it.a.decimal)), Num.of(exp(it.b.decimal)), null, it.r) }
+            StatType.POWER -> line(x.map(::log), y.map(::log)).let { Fit(Num.of(exp(it.a.decimal)), it.b, null, it.r) }
             StatType.INVERSE -> line(x.map { Ops.div(Num.ONE, it) }, y)
         }
     }
 
-    private fun log(a: Num) = if (a.v <= 0) mathError() else Num.raw(ln(a.v))
+    private fun log(a: Num) = if (a.decimal <= 0) mathError() else Num.raw(ln(a.decimal))
 
+    /** The straight line v = A + B·u with the least squares. */
     private fun line(u: List<Num>, v: List<Num>): Fit {
         val su = total { u[it] }
         val sv = total { v[it] }
@@ -91,10 +100,11 @@ class Stats(private val type: StatType, private val x: List<Num>, private val y:
         val suv = Ops.sub(total { Ops.mul(u[it], v[it]) }, Ops.div(Ops.mul(su, sv), n))
         val b = Ops.div(suv, suu)
         val a = Ops.div(Ops.sub(sv, Ops.mul(b, su)), n)
-        val r = if (svv.isZero) null else Num.of(suv.v / sqrt(suu.v * svv.v))
+        val r = if (svv.isZero) null else Num.of(suv.decimal / sqrt(suu.decimal * svv.decimal))
         return Fit(a, b, null, r)
     }
 
+    /** y = A + Bx + Cx² with the least squares, from its three equations. */
     private fun quadratic(): Fit {
         val s = Equations.linear(
             listOf(
@@ -107,17 +117,17 @@ class Stats(private val type: StatType, private val x: List<Num>, private val y:
     }
 
     /** x̂ and ŷ: reads a value off the fitted curve. */
-    fun estimate(t: Tok, v: Double): Num {
-        val a = fit.a.v
-        val b = fit.b.v
+    fun estimate(t: Token, v: Double): Num {
+        val a = fit.a.decimal
+        val b = fit.b.decimal
         if (type == StatType.QUADRATIC) {
-            val c = fit.c!!.v
-            if (t == Tok.YHAT) return Num.of(a + b * v + c * v * v)
+            val c = fit.c!!.decimal
+            if (t == Token.YHAT) return Num.of(a + b * v + c * v * v)
             val root = sqrt(b * b - 4 * c * (a - v))
-            return Num.of(if (t == Tok.XHAT2) (-b - root) / (2 * c) else (-b + root) / (2 * c))
+            return Num.of(if (t == Token.XHAT2) (-b - root) / (2 * c) else (-b + root) / (2 * c))
         }
-        if (t == Tok.XHAT1 || t == Tok.XHAT2) syntaxError()
-        val forward = t == Tok.YHAT
+        if (t == Token.XHAT1 || t == Token.XHAT2) syntaxError()
+        val forward = t == Token.YHAT
         return Num.of(
             when (type) {
                 StatType.LINEAR -> if (forward) a + b * v else (v - a) / b
@@ -132,12 +142,12 @@ class Stats(private val type: StatType, private val x: List<Num>, private val y:
     }
 
     /** ▸t: how many standard deviations a value sits from the mean. */
-    fun standardize(v: Double): Num = Num.of((v - variable(Tok.S_MX).v) / variable(Tok.S_SX).v)
+    fun standardize(v: Double): Num = Num.of((v - variable(Token.S_MX).decimal) / variable(Token.S_SX).decimal)
 
     companion object {
         private val PAIRED = setOf(
-            Tok.S_Y, Tok.S_Y2, Tok.S_XY, Tok.S_X3, Tok.S_X2Y, Tok.S_X4, Tok.S_MY, Tok.S_SY, Tok.S_SY1,
-            Tok.S_MINY, Tok.S_MAXY, Tok.S_A, Tok.S_B, Tok.S_C, Tok.S_R,
+            Token.S_Y, Token.S_Y2, Token.S_XY, Token.S_X3, Token.S_X2Y, Token.S_X4, Token.S_MY, Token.S_SY, Token.S_SY1,
+            Token.S_MINY, Token.S_MAXY, Token.S_A, Token.S_B, Token.S_C, Token.S_R,
         )
 
         /** Area under the standard normal curve to the left of [t]. */

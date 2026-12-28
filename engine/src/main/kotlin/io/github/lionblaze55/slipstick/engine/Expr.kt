@@ -1,12 +1,50 @@
 package io.github.lionblaze55.slipstick.engine
 
-/** Broad groups the parser and editor care about. */
-enum class Kind { DIGIT, OP, PREFIX, POSTFIX, OPERAND, FUNC, PAREN, SEP, COMMAND }
+/*
+ * What an expression is made of.
+ *
+ * A Row is a list of items. An item is a Symbol, such as 7 or sin(, or a Template, such as a fraction.
+ * A template has slots, and each slot is a Row again. So 1 + the fraction 2/3 is
+ *
+ *     Row: [ Symbol(D1), Symbol(ADD), Template(FRAC) ]
+ *                                         slot 0: Row: [ Symbol(D2) ]
+ *                                         slot 1: Row: [ Symbol(D3) ]
+ *
+ * Answers are rows too, which is why the same code in the app draws both.
+ */
 
-/** Every single symbol that can appear in an expression. [text] is how it is drawn. */
-enum class Tok(val text: String, val kind: Kind) {
+/** What sort of symbol something is. The parser and the editor go by this. */
+enum class Kind {
+    /** 0 to 9, A to F in BASE-N, the point and ×10. */
+    DIGIT,
+    /** Goes between two values, like + or nCr. */
+    OP,
+    /** Goes before a value, like the (−) sign. */
+    PREFIX,
+    /** Goes after a value, like ² or !. */
+    POSTFIX,
+    /** A value by itself, like X, π or Ans. */
+    OPERAND,
+    /** A function with its opening bracket, like sin(. */
+    FUNC,
+    PAREN,
+    /** = and : and the comma, which separate one part from the next. */
+    SEP,
+    /** Says how to show the answer. Only allowed at the end. */
+    COMMAND,
+}
+
+/**
+ * Every symbol there is. [text] is how it is drawn.
+ *
+ * Saves store these names, so don't rename one. The digits have to stay first and in order, because
+ * [digit] and the parser use their position. A few other places use a range: HA..HF in the parser, and
+ * S_N..S_R in the app's Typeset.kt.
+ */
+enum class Token(val text: String, val kind: Kind) {
     D0("0", Kind.DIGIT), D1("1", Kind.DIGIT), D2("2", Kind.DIGIT), D3("3", Kind.DIGIT), D4("4", Kind.DIGIT),
     D5("5", Kind.DIGIT), D6("6", Kind.DIGIT), D7("7", Kind.DIGIT), D8("8", Kind.DIGIT), D9("9", Kind.DIGIT),
+    // Hex digits. A to D further down are the letters that hold a value.
     HA("A", Kind.DIGIT), HB("B", Kind.DIGIT), HC("C", Kind.DIGIT), HD("D", Kind.DIGIT), HE("E", Kind.DIGIT), HF("F", Kind.DIGIT),
     DOT(".", Kind.DIGIT), EXP("×10", Kind.DIGIT),
 
@@ -15,12 +53,15 @@ enum class Tok(val text: String, val kind: Kind) {
     AND("and", Kind.OP), OR("or", Kind.OP), XOR("xor", Kind.OP), XNOR("xnor", Kind.OP),
     EQ("=", Kind.SEP), COLON(":", Kind.SEP), COMMA(",", Kind.SEP),
     NEG("-", Kind.PREFIX),
+    // BASE-N: a number typed in another base, such as h1F.
     BD("d", Kind.PREFIX), BH("h", Kind.PREFIX), BB("b", Kind.PREFIX), BO("o", Kind.PREFIX),
 
     SQ("²", Kind.POSTFIX), CUBE("³", Kind.POSTFIX), INV("⁻¹", Kind.POSTFIX), FACT("!", Kind.POSTFIX), PCT("%", Kind.POSTFIX),
     DMS("°", Kind.POSTFIX), DEG("°", Kind.POSTFIX), RAD("ʳ", Kind.POSTFIX), GRA("ᵍ", Kind.POSTFIX),
-    XHAT("x̂", Kind.POSTFIX), XHAT1("x̂₁", Kind.POSTFIX), XHAT2("x̂₂", Kind.POSTFIX), YHAT("ŷ", Kind.POSTFIX), TNORM("▸t", Kind.POSTFIX),
+    XHAT("x̂", Kind.POSTFIX), XHAT1("x̂₁", Kind.POSTFIX), XHAT2("x̂₂", Kind.POSTFIX), YHAT("ŷ", Kind.POSTFIX),
+    TNORM("▸t", Kind.POSTFIX),
     CONV("▸", Kind.POSTFIX),
+    // Line format: 1⌟2, 2^(3) and 3ˣ√(8).
     FRACBAR("⌟", Kind.POSTFIX), POWF("^(", Kind.POSTFIX), ROOTF("ˣ√(", Kind.POSTFIX),
 
     A("A", Kind.OPERAND), B("B", Kind.OPERAND), C("C", Kind.OPERAND), D("D", Kind.OPERAND),
@@ -29,6 +70,7 @@ enum class Tok(val text: String, val kind: Kind) {
     CONST("", Kind.OPERAND),
     MATA("MatA", Kind.OPERAND), MATB("MatB", Kind.OPERAND), MATC("MatC", Kind.OPERAND), MATANS("MatAns", Kind.OPERAND),
     VCTA("VctA", Kind.OPERAND), VCTB("VctB", Kind.OPERAND), VCTC("VctC", Kind.OPERAND), VCTANS("VctAns", Kind.OPERAND),
+    // STAT results. S_MX is the mean, S_SX the deviation, S_SX1 the sample deviation, S_A to S_R the regression.
     S_N("n", Kind.OPERAND), S_X2("Σx²", Kind.OPERAND), S_X("Σx", Kind.OPERAND), S_Y2("Σy²", Kind.OPERAND), S_Y("Σy", Kind.OPERAND),
     S_XY("Σxy", Kind.OPERAND), S_X3("Σx³", Kind.OPERAND), S_X2Y("Σx²y", Kind.OPERAND), S_X4("Σx⁴", Kind.OPERAND),
     S_MX("x̄", Kind.OPERAND), S_SX("xσn", Kind.OPERAND), S_SX1("xσn-1", Kind.OPERAND),
@@ -55,9 +97,16 @@ enum class Tok(val text: String, val kind: Kind) {
     }
 }
 
-/** The textbook-style templates, each with a fixed number of slots to fill in. */
+/**
+ * The textbook-style templates, each with a fixed number of slots to fill in.
+ * Slots are numbered in the order they are filled in, which is also the order the parser gets them.
+ */
 enum class Shape(val slots: Int) {
-    FRAC(2), MIXED(3), SQRT(1), CBRT(1),
+    /** Slots: top, bottom. */
+    FRAC(2),
+    /** Slots: whole number, top, bottom. */
+    MIXED(3),
+    SQRT(1), CBRT(1),
     /** Slots: index, radicand. */
     ROOT(2),
     /** A raised exponent attached to whatever sits before it. */
@@ -76,24 +125,31 @@ enum class Shape(val slots: Int) {
 /** One thing in a [Row]: a symbol, a template, or plain text used only in results and labels. */
 sealed class Item
 
-/** [n] picks the entry for [Tok.CONST] and [Tok.CONV]. */
-class Sym(val t: Tok, val n: Int = 0) : Item() {
+/** A symbol in a row. [entry] picks the row of the table for [Token.CONST] and [Token.CONV]. */
+class Symbol(val token: Token, val entry: Int = 0) : Item() {
     val text: String
-        get() = when (t) {
-            Tok.CONST -> CONSTANTS[n].symbol
-            Tok.CONV -> CONVERSIONS[n].let { "${it.from}▸${it.to}" }
-            else -> t.text
+        get() = when (token) {
+            Token.CONST -> CONSTANTS[entry].symbol
+            Token.CONV -> CONVERSIONS[entry].let { "${it.from}▸${it.to}" }
+            else -> token.text
         }
 }
 
-class Txt(val s: String) : Item()
+/** Text that means nothing to the parser. Only answers and labels have it. */
+class PlainText(val text: String) : Item()
 
-class Tpl(val shape: Shape) : Item() {
+/** A template with its slots, all empty at first. */
+class Template(val shape: Shape) : Item() {
     val slots: List<Row> = List(shape.slots) { Row(this, it) }
 }
 
-/** A horizontal run of items. The whole expression is one row, and so is every template slot. */
-class Row(val parent: Tpl? = null, val slot: Int = 0) {
+/**
+ * A horizontal run of items. The whole expression is one row, and so is every template slot.
+ *
+ * [parent] is the template this row is a slot of, and [slot] is which one. Both are only set for slots.
+ * Always add items with [add] or [insert], never through [items], so that [outer] stays right.
+ */
+class Row(val parent: Template? = null, val slot: Int = 0) {
     val items: MutableList<Item> = mutableListOf()
     val isEmpty get() = items.isEmpty()
 
@@ -101,12 +157,12 @@ class Row(val parent: Tpl? = null, val slot: Int = 0) {
     var outer: Row? = null
 
     fun add(i: Item): Row = apply { insert(items.size, i) }
-    fun add(t: Tok): Row = add(Sym(t))
-    fun text(s: String): Row = add(Txt(s))
+    fun add(t: Token): Row = add(Symbol(t))
+    fun text(s: String): Row = add(PlainText(s))
 
     fun insert(at: Int, i: Item) {
         items.add(at, i)
-        if (i is Tpl) i.slots.forEach { it.outer = this }
+        if (i is Template) i.slots.forEach { it.outer = this }
     }
 
     fun copyInto(target: Row): Row {
@@ -119,9 +175,9 @@ class Row(val parent: Tpl? = null, val slot: Int = 0) {
     /** The row as ordinary text, for copying to other apps. */
     fun plain(): String = buildString {
         for (i in items) when (i) {
-            is Txt -> append(i.s)
-            is Sym -> if (i.t == Tok.EXP) append('E') else append(i.text)
-            is Tpl -> {
+            is PlainText -> append(i.text)
+            is Symbol -> if (i.token == Token.EXP) append('E') else append(i.text)
+            is Template -> {
                 val s = i.slots.map { it.plain() }
                 fun wrap(x: String) = if (x.any { it in "+−×÷" }) "($x)" else x
                 append(when (i.shape) {
@@ -144,51 +200,15 @@ class Row(val parent: Tpl? = null, val slot: Int = 0) {
     }.replace('−', '-')
 
     /** Counts every symbol, including those nested in templates. */
-    fun size(): Int = items.sumOf { if (it is Tpl) 1 + it.slots.sumOf { s -> s.size() } else 1 }
+    fun size(): Int = items.sumOf { if (it is Template) 1 + it.slots.sumOf { s -> s.size() } else 1 }
 
-    fun any(test: (Tok) -> Boolean): Boolean =
-        items.any { (it is Sym && test(it.t)) || (it is Tpl && it.slots.any { s -> s.any(test) }) }
+    fun any(test: (Token) -> Boolean): Boolean =
+        items.any { (it is Symbol && test(it.token)) || (it is Template && it.slots.any { s -> s.any(test) }) }
 
     companion object {
         private fun copyOf(i: Item): Item =
-            if (i is Tpl) Tpl(i.shape).also { c -> i.slots.forEachIndexed { k, s -> s.copyInto(c.slots[k]) } } else i
+            if (i is Template) Template(i.shape).also { c -> i.slots.forEachIndexed { k, s -> s.copyInto(c.slots[k]) } } else i
 
-        fun of(vararg toks: Tok) = Row().apply { toks.forEach { add(it) } }
-    }
-}
-
-/** Turns rows into a compact string and back, so work survives the app being closed. */
-object RowCodec {
-    fun encode(row: Row): String = buildString { write(row, this) }
-
-    private fun write(row: Row, out: StringBuilder) {
-        for (i in row.items) when (i) {
-            is Sym -> out.append(i.t.name).append(if (i.n != 0) "#${i.n}" else "").append(' ')
-            is Tpl -> {
-                out.append("{ ").append(i.shape.name).append(' ')
-                for (s in i.slots) { out.append("[ "); write(s, out); out.append("] ") }
-                out.append("} ")
-            }
-            is Txt -> Unit
-        }
-    }
-
-    fun decode(s: String): Row {
-        val words = s.split(' ').filter { it.isNotEmpty() }
-        var at = 0
-        fun read(into: Row) {
-            while (at < words.size && words[at] != "]") {
-                val w = words[at++]
-                if (w == "{") {
-                    val t = Tpl(Shape.valueOf(words[at++]))
-                    for (slot in t.slots) { at++; read(slot); at++ }
-                    at++
-                    into.add(t)
-                } else {
-                    into.add(Sym(Tok.valueOf(w.substringBefore('#')), w.substringAfter('#', "0").toInt()))
-                }
-            }
-        }
-        return Row().also { read(it) }
+        fun of(vararg toks: Token) = Row().apply { toks.forEach { add(it) } }
     }
 }

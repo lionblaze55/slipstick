@@ -52,5 +52,5 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.viewmodel)
     implementation(libs.lifecycle.runtime)
-    testImplementation(kotlin("test"))
+    testImplementation(kotlin("test-junit"))
 }

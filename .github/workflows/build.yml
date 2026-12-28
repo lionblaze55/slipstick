@@ -28,6 +28,9 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v6
+      # Links, file names and function names in the wiki.
+      - name: Wiki
+        run: python3 tools/check_docs.py
       - name: Tests
         run: ./gradlew --no-daemon :engine:test testDebugUnitTest
       - name: Lint

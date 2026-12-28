@@ -38,9 +38,14 @@ phone and open it.
 
 ## Documentation
 
-The [wiki](https://lionblaze55.github.io/slipstick/wiki/) (the files in [docs/](docs/)) covers using
-the app, each mode, how it differs from the real calculator, how the code is put together and how to
-release it.
+The [wiki](https://lionblaze55.github.io/slipstick/wiki/) (the files in [docs/](docs/)) has two parts:
+
+- **User guide:** [using Slipstick](docs/Using-Slipstick.md), [every key](docs/Keys.md),
+  [CALC, SOLVE and integrals](docs/CALC-and-SOLVE.md), [modes](docs/Modes.md),
+  [errors and problems](docs/Errors.md)
+- **Developer guide:** [start here](docs/Start-here.md), [every file](docs/Files.md),
+  [how it works](docs/Architecture.md), [changing things](docs/Recipes.md),
+  [adding things](docs/Extending.md), [keeping it running](docs/Maintenance.md)
 
 ## Building
 
@@ -51,6 +56,7 @@ You need JDK 17 or newer and the Android SDK.
 ./gradlew :engine:test
 ```
 
+The calculator itself is in `engine/`, plain Kotlin that knows nothing about Android. `app/` draws it.
 To change something, begin with [Start here](docs/Start-here.md).
 
 ## Support

@@ -1,3 +1,9 @@
+// On phones the wiki menu begins folded up. Without this script it's simply open.
+(function () {
+  var menu = document.querySelector("[data-wiki-nav]");
+  if (menu && window.matchMedia("(max-width: 760px)").matches) menu.removeAttribute("open");
+})();
+
 // Keeps the download buttons current between site builds: asks GitHub for the latest release
 // and updates the links if a newer one is out. If the request fails, the built links stay.
 (function () {

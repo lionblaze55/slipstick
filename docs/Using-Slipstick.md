@@ -1,74 +1,101 @@
 # Using Slipstick
 
+If you know the fx-115ES you already know how this works. This page covers the basics and what a phone adds.
+For one particular key, see [every key](Keys.md).
+
 ## SHIFT and ALPHA
 
 The label on a key is what it does by itself. The brown labels above need SHIFT first and the red ones
-need ALPHA. The labels you can use light up when you press one of them.
+need ALPHA. Press SHIFT or ALPHA once, not together with the key. The labels you can use then stay bright.
 
 Labels in corner marks only work in one mode: green in BASE-N, purple in CMPLX, and STAT, MATRIX and
 VECTOR in the mode they name.
 
-## Typing fractions and roots
+## Typing fractions, roots and powers
 
-Press the fraction key, type the top, press down, type the bottom and press right to leave it. If you
-type a number first, it goes on top by itself. Roots, powers, logs, integrals and sums work the same
-way: fill in the boxes and use the direction pad or a tap to move between them.
+These have boxes to fill in. The direction pad moves between them, and so does a tap.
 
-DEL removes what's before the cursor. SHIFT DEL (INS) before a root or fraction key wraps it around the
-value to the right of the cursor.
+| To type | Press |
+|---|---|
+| 1/2 + 2/3 | fraction 1 ▼ 2 ▶ + fraction 2 ▼ 3 |
+| the same, faster | 1 fraction 2 ▶ + 2 fraction 3 |
+| √8 | √ 8 |
+| 2³ + 1 | 2 x▫ 3 ▶ + 1 |
+| log₂ 16 | log▫▫ 2 ▶ 16 |
+
+If you type a number before the fraction key, it goes on top by itself. Press ▶ to leave the last box.
+
+DEL removes what's before the cursor. In a filled fraction or root it goes inside first, so one press
+never wipes out the whole thing.
+
+To put a root or fraction around something that's already there, move the cursor in front of it, press
+SHIFT DEL (INS) and then the root or fraction key.
 
 ## Answers
 
-- **S⇔D** switches between the exact answer and decimal.
-- **SHIFT S⇔D** switches between 7/6 and 1 1/6.
-- **ENG** moves the exponent in steps of three. SHIFT ENG goes the other way.
-- **° ′ ″** shows a decimal as degrees, minutes and seconds.
-- Hold the display to copy the answer.
+Answers are exact when there's a tidy form: `√8` gives 2√2 and `1/2 + 2/3` gives 7/6.
 
-Start the next line with +, ×, ² and so on to carry on from the last answer. Press up for earlier
-calculations and left or right to change one.
+| Key | What it does with the answer |
+|---|---|
+| S⇔D | Exact or decimal: 2√2 or 2.828427125 |
+| SHIFT S⇔D | 7/6 or 1 1/6 |
+| ENG, SHIFT ENG | Moves the exponent in steps of three: 1.234×10³ |
+| ° ′ ″ | Degrees, minutes and seconds: 2.255 is 2°15′18″ |
+
+Hold the display to copy the answer or to paste a number.
+
+## Carrying on
+
+Start the next line with +, ×, x² or something else that needs a number before it, and it carries on from
+the last answer. The Ans key types the last answer anywhere in a line.
+
+Press ▲ for earlier calculations, up to a hundred. Press ◀ or ▶ on one to change it and run it again.
+History stays when you change mode or close the app.
+
+ALPHA ∫ types a colon, which puts two calculations on one line. Press = once for each.
 
 ## Memory
 
-- **Store:** SHIFT RCL (STO), then the key with the letter. No ALPHA needed.
-- **Recall:** RCL, then the key with the letter.
-- **M+** adds to M. SHIFT M+ subtracts.
+The letters A, B, C, D, X, Y and M each hold a number.
 
-The letters are A, B, C, D, X, Y and M.
+| To | Press |
+|---|---|
+| store 5 in A | 5 SHIFT RCL (STO) (−) |
+| see what's in A | RCL (−) |
+| use A in a line | ALPHA (−) |
+| add to M, or subtract | M+, or SHIFT M+ |
 
-## CALC and SOLVE
-
-Type a formula with letters in it, like AX²+B, and press CALC. It asks for each letter and shows the
-answer. Press = to go again with other values.
-
-SHIFT CALC (SOLVE) finds X. Type the equation with ALPHA CALC for the = sign, for example X³=8. It
-asks for a starting guess for X. L−R shows how far the two sides are apart, so 0 is a good answer. An
-equation with several solutions gives the one near your guess.
+After STO and RCL you don't need ALPHA for the letter. RCL shows the letter on a line of its own, so use
+ALPHA while you're in the middle of typing.
 
 ## Setup
 
-SHIFT MODE has two pages. The first has degrees, radians and gradians, and how many digits to show
-(Fix, Sci and Norm). Press down for the second, with fraction style, complex number style, the
-frequency column in STAT, decimal comma and contrast.
+SHIFT MODE opens the calculator's own setup. It has two pages, and ▼ goes to the second.
 
-LineIO on the first page switches to typing everything on one line, with 1⌟2 for fractions.
-
-The theme, vibration, sound and updates are in the app's own settings, top right.
-
-## Starting over
-
-SHIFT 9 (CLR) resets the setup, the memories or everything.
-
-## Error messages
-
-Press left or right on an error to go to the problem, or AC to clear.
-
-| Message | What it means |
+| Entry | What it's for |
 |---|---|
-| Math ERROR | Dividing by zero, the root of a negative number, or a result that's too large |
-| Syntax ERROR | Something is missing or in the wrong place |
-| Dimension ERROR | The matrices or vectors don't fit together, or one hasn't been filled in |
-| Variable ERROR | SOLVE without the letter to solve for |
-| Can't Solve | SOLVE found nothing. Try another starting guess |
-| Time Out | An integral or sum that would take too long |
-| Insufficient MEM | A table with more than 30 rows |
+| MthIO, LineIO | Boxes to fill in, or everything on one line with 1⌟2 for fractions. Switching clears the history |
+| Deg, Rad, Gra | The angle unit. D, R or G at the top shows which one is on |
+| Fix | Always the same number of decimals |
+| Sci | Always as ×10 |
+| Norm | Normal. Norm 1 switches to ×10 below 0.01, Norm 2 only below 0.000000001 |
+| ab/c, d/c | Show 1 1/6 or 7/6 |
+| CMPLX | Show complex numbers as a+bi or r∠θ |
+| STAT | A column for how often each value appears |
+| Disp | 1.5 or 1,5 |
+| CONT | How dark the display is |
+
+SHIFT 9 (CLR) puts the setup back to normal, clears the memories, or both.
+
+## App settings
+
+The two sliders at the top right open the app's settings: theme, vibration, click sound, keeping the
+screen on, and updates.
+
+## Other things a phone can do
+
+- Tap in the expression to move the cursor.
+- Tap a menu entry instead of pressing its number.
+- Hold DEL or a direction to repeat it.
+- Type on an attached keyboard. Enter is =, Escape is AC.
+- SHIFT AC (OFF) closes the app.

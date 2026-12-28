@@ -1,6 +1,10 @@
 package io.github.lionblaze55.slipstick.engine
 
-/** The error messages the calculator can show. */
+/**
+ * The error messages the calculator can show.
+ *
+ * A new one needs a line here and a row in the table on the wiki page "Errors and problems".
+ */
 enum class ErrorKind(val label: String) {
     MATH("Math ERROR"),
     SYNTAX("Syntax ERROR"),
